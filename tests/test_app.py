@@ -1,9 +1,8 @@
 """Smoke tests for application construction and dashboard delivery."""
 
-from fastapi.testclient import TestClient
-
 from app.core.config import Settings
 from app.main import create_app
+from fastapi.testclient import TestClient
 
 
 def test_health_endpoint_uses_injected_settings() -> None:

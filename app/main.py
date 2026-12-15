@@ -31,9 +31,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         """Manage shared resources using this app instance settings."""
-        async with httpx.AsyncClient(
-            timeout=resolved_settings.http_timeout_seconds
-        ) as client:
+        async with httpx.AsyncClient(timeout=resolved_settings.http_timeout_seconds) as client:
             application.state.http_client = client
             logger.info("HTTP client initialized")
             try:
