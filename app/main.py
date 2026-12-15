@@ -30,7 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-        """Manage shared resources using this app instance's resolved settings."""
+        """Manage shared resources using this app instance settings."""
         async with httpx.AsyncClient(
             timeout=resolved_settings.http_timeout_seconds
         ) as client:
@@ -48,7 +48,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="Weather and air quality insights API powered by Open-Meteo.",
         lifespan=lifespan,
     )
-    # Ensure every dependency uses the same settings object as the app factory.
     application.dependency_overrides[get_settings] = lambda: resolved_settings
 
     application.state.cache = CityTTLCache(
