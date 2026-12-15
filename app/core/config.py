@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,11 +23,11 @@ class Settings(BaseSettings):
     open_meteo_air_quality_url: str = "https://air-quality-api.open-meteo.com/v1/air-quality"
     open_meteo_geocoding_url: str = "https://geocoding-api.open-meteo.com/v1/search"
 
-    http_timeout_seconds: float = 5.0
-    http_max_retries: int = 3
+    http_timeout_seconds: float = Field(default=5.0, gt=0, le=120)
+    http_max_retries: int = Field(default=3, ge=1, le=10)
 
-    cache_ttl_seconds: int = 600
-    cache_maxsize: int = 256
+    cache_ttl_seconds: int = Field(default=600, gt=0)
+    cache_maxsize: int = Field(default=256, gt=0)
 
     rate_limit: str = "60/minute"
 
