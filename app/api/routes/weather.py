@@ -5,11 +5,14 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api import get_open_meteo_client
+from app.api import get_cache, get_open_meteo_client
+from app.core.logging import get_logger
 from app.schemas.weather import CurrentWeather, DailyForecast, WeatherResponse
 from app.services.open_meteo_client import OpenMeteoClient, _RetryableStatusError
+from app.utils.cache import CityTTLCache
 
 router = APIRouter(tags=["weather"])
+logger = get_logger(__name__)
 
 
 def _normalize_forecast(
@@ -64,6 +67,7 @@ async def get_weather(
     city: str = Query(..., min_length=1, max_length=100, description="City name"),
     days: int = Query(3, ge=1, le=7, description="Number of forecast days (1-7)"),
     client: OpenMeteoClient = Depends(get_open_meteo_client),
+    cache: CityTTLCache = Depends(get_cache),
 ) -> WeatherResponse:
     """Fetch and normalize current conditions and multi-day forecast for a city."""
     normalized_city = city.strip()
@@ -72,6 +76,14 @@ async def get_weather(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="City query parameter must not be blank.",
         )
+
+    cache_key = CityTTLCache.build_key("weather", normalized_city, days)
+    cached = await cache.get(cache_key)
+    if cached is not None:
+        logger.info(
+            "Cache hit", extra={"endpoint": "weather", "city": normalized_city, "days": days}
+        )
+        return cached
 
     try:
         geo = await client.geocode(normalized_city)
@@ -88,4 +100,6 @@ async def get_weather(
             detail="Upstream weather service failed.",
         ) from exc
 
-    return _normalize_forecast(geo=geo, forecast=forecast, days=days)
+    response = _normalize_forecast(geo=geo, forecast=forecast, days=days)
+    await cache.set(cache_key, response)
+    return response

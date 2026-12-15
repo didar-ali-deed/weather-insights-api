@@ -11,6 +11,7 @@ from app.api.routes.health import router as health_router
 from app.api.routes.weather import router as weather_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
+from app.utils.cache import CityTTLCache
 
 logger = get_logger(__name__)
 
@@ -36,6 +37,10 @@ def create_app() -> FastAPI:
         version=settings.app_version,
         description="Weather and air quality insights API powered by Open-Meteo.",
         lifespan=lifespan,
+    )
+    application.state.cache = CityTTLCache(
+        maxsize=settings.cache_maxsize,
+        ttl=settings.cache_ttl_seconds,
     )
     application.include_router(health_router)
     application.include_router(geocode_router)
