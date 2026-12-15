@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from app.api.routes.geocode import router as geocode_router
 from app.api.routes.health import router as health_router
+from app.api.routes.weather import router as weather_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
 
@@ -38,6 +39,7 @@ def create_app() -> FastAPI:
     )
     application.include_router(health_router)
     application.include_router(geocode_router)
+    application.include_router(weather_router)
     logger.info("Application initialized", extra={"version": settings.app_version})
     return application
 
