@@ -3,11 +3,22 @@
 from collections.abc import AsyncIterator
 
 import httpx
-from fastapi import Depends, Request
+from fastapi import Depends, Query, Request
 
 from app.core.config import Settings, get_settings
+from app.core.errors import InvalidInputError
 from app.services.open_meteo_client import OpenMeteoClient
 from app.utils.cache import CityTTLCache
+
+
+def validate_city_query(
+    city: str = Query(..., min_length=1, max_length=100, description="City name"),
+) -> str:
+    """Validate and normalize the city query parameter."""
+    normalized = city.strip()
+    if not normalized:
+        raise InvalidInputError("City query parameter must not be blank.")
+    return normalized
 
 
 def get_cache(

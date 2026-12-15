@@ -6,6 +6,7 @@ import httpx
 from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from app.core.config import Settings
+from app.core.errors import CityNotFoundError, UpstreamServiceError
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -38,27 +39,34 @@ class OpenMeteoClient:
             reraise=True,
         )
 
-        async for attempt in retrying:
-            with attempt:
-                response = await self._client.get(
-                    url,
-                    params=params,
-                    timeout=self._settings.http_timeout_seconds,
-                )
-                if response.status_code in _RETRYABLE_STATUS_CODES:
-                    logger.warning(
-                        "Retryable upstream status",
-                        extra={
-                            "url": url,
-                            "status_code": response.status_code,
-                            "attempt": attempt.retry_state.attempt_number,
-                        },
+        try:
+            async for attempt in retrying:
+                with attempt:
+                    response = await self._client.get(
+                        url,
+                        params=params,
+                        timeout=self._settings.http_timeout_seconds,
                     )
-                    raise _RetryableStatusError(response.status_code, url)
-                response.raise_for_status()
-                return response.json()
+                    if response.status_code in _RETRYABLE_STATUS_CODES:
+                        logger.warning(
+                            "Retryable upstream status",
+                            extra={
+                                "url": url,
+                                "status_code": response.status_code,
+                                "attempt": attempt.retry_state.attempt_number,
+                            },
+                        )
+                        raise _RetryableStatusError(response.status_code, url)
+                    response.raise_for_status()
+                    return response.json()
+        except (httpx.HTTPError, _RetryableStatusError, ValueError) as exc:
+            logger.error(
+                "Upstream Open-Meteo request failed",
+                extra={"url": url, "error": str(exc)},
+            )
+            raise UpstreamServiceError(f"Upstream service request failed: {exc}") from exc
 
-        raise RuntimeError("Unreachable retry loop termination")
+        raise UpstreamServiceError("Upstream request terminated unexpectedly.")
 
     async def geocode(self, city: str) -> dict[str, Any]:
         """Look up geographic coordinates for a city name."""
@@ -69,7 +77,7 @@ class OpenMeteoClient:
         )
         results = data.get("results") or []
         if not results:
-            raise LookupError(f"City not found: {city}")
+            raise CityNotFoundError(city)
         return results[0]
 
     async def get_forecast(

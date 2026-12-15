@@ -5,12 +5,16 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI
+from slowapi import Limiter
+from slowapi.middleware import SlowAPIMiddleware
+from slowapi.util import get_remote_address
 
 from app.api.routes.geocode import router as geocode_router
 from app.api.routes.health import router as health_router
 from app.api.routes.insights import router as insights_router
 from app.api.routes.weather import router as weather_router
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
+from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.utils.cache import CityTTLCache
 
@@ -28,26 +32,34 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     logger.info("HTTP client closed")
 
 
-def create_app() -> FastAPI:
+def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the FastAPI application instance."""
-    settings = get_settings()
-    configure_logging(settings.log_level)
+    resolved_settings = settings or get_settings()
+    configure_logging(resolved_settings.log_level)
 
     application = FastAPI(
-        title=settings.app_name,
-        version=settings.app_version,
+        title=resolved_settings.app_name,
+        version=resolved_settings.app_version,
         description="Weather and air quality insights API powered by Open-Meteo.",
         lifespan=lifespan,
     )
     application.state.cache = CityTTLCache(
-        maxsize=settings.cache_maxsize,
-        ttl=settings.cache_ttl_seconds,
+        maxsize=resolved_settings.cache_maxsize,
+        ttl=resolved_settings.cache_ttl_seconds,
     )
+    application.state.limiter = Limiter(
+        key_func=get_remote_address,
+        default_limits=[resolved_settings.rate_limit],
+        headers_enabled=True,
+    )
+    application.add_middleware(SlowAPIMiddleware)
+    register_exception_handlers(application)
+
     application.include_router(health_router)
     application.include_router(geocode_router)
     application.include_router(weather_router)
     application.include_router(insights_router)
-    logger.info("Application initialized", extra={"version": settings.app_version})
+    logger.info("Application initialized", extra={"version": resolved_settings.app_version})
     return application
 
 
