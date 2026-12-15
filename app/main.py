@@ -21,21 +21,24 @@ from app.utils.cache import CityTTLCache
 logger = get_logger(__name__)
 
 
-@asynccontextmanager
-async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    """Manage shared resources across application startup and shutdown."""
-    settings = get_settings()
-    async with httpx.AsyncClient(timeout=settings.http_timeout_seconds) as client:
-        application.state.http_client = client
-        logger.info("HTTP client initialized")
-        yield
-    logger.info("HTTP client closed")
-
-
 def create_app(settings: Settings | None = None) -> FastAPI:
-    """Create and configure the FastAPI application instance."""
+    """Create and configure the application with one consistent settings instance."""
     resolved_settings = settings or get_settings()
     configure_logging(resolved_settings.log_level)
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        """Manage shared resources using this app instance's resolved settings."""
+        async with httpx.AsyncClient(
+            timeout=resolved_settings.http_timeout_seconds
+        ) as client:
+            application.state.http_client = client
+            logger.info("HTTP client initialized")
+            try:
+                yield
+            finally:
+                application.state.http_client = None
+                logger.info("HTTP client closed")
 
     application = FastAPI(
         title=resolved_settings.app_name,
@@ -43,6 +46,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="Weather and air quality insights API powered by Open-Meteo.",
         lifespan=lifespan,
     )
+    # Ensure every dependency uses the same settings object as the app factory.
+    application.dependency_overrides[get_settings] = lambda: resolved_settings
+
     application.state.cache = CityTTLCache(
         maxsize=resolved_settings.cache_maxsize,
         ttl=resolved_settings.cache_ttl_seconds,
