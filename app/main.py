@@ -2,9 +2,11 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from slowapi import Limiter
 from slowapi.middleware import SlowAPIMiddleware
 from slowapi.util import get_remote_address
@@ -65,6 +67,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(geocode_router)
     application.include_router(weather_router)
     application.include_router(insights_router)
+
+    dashboard_file = Path(__file__).parent / "web" / "dashboard.html"
+
+    @application.get("/dashboard", include_in_schema=False)
+    async def dashboard() -> FileResponse:
+        """Serve the browser-based weather dashboard."""
+        return FileResponse(dashboard_file, media_type="text/html")
+
     logger.info("Application initialized", extra={"version": resolved_settings.app_version})
     return application
 
