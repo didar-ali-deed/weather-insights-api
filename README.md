@@ -7,8 +7,9 @@ An async **FastAPI weather and air-quality service** powered by the free [Open-M
 ## Highlights
 
 - City geocoding and current weather with 1–7 day forecasts
-- Air-quality measurements (PM2.5, PM10, US AQI and European AQI inputs)
+- Air-quality measurements (PM2.5, PM10, and AQI category)
 - Derived comfort, precipitation, and temperature-trend insights
+- Responsive browser dashboard with city search, forecast cards, and temperature chart
 - Async HTTP client with bounded retries and configurable timeouts
 - In-memory TTL caching and per-client rate limiting
 - Structured JSON logs and consistent API error responses
@@ -35,7 +36,17 @@ pip install -r requirements-dev.txt
 uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs for interactive API documentation.
+Open the interactive dashboard at **http://127.0.0.1:8000/dashboard** and API documentation at http://127.0.0.1:8000/docs.
+
+## Dashboard
+
+The dashboard is served directly by FastAPI and calls the same-origin API endpoints. It includes:
+
+- City search and selectable 3-, 5-, or 7-day forecasts
+- Current temperature, feels-like temperature, humidity, wind, and precipitation
+- Daily forecast cards and a high/low temperature chart
+- Air-quality category, PM2.5, PM10, thermal comfort, rain probability, and trend summaries
+- Responsive layout for desktop and mobile screens
 
 ## Run with Docker
 
@@ -65,6 +76,7 @@ Copy `.env.example` to `.env` and adjust values as needed. All settings have def
 
 | Method | Endpoint | Description |
 |---|---|---|
+| GET | `/dashboard` | Interactive weather dashboard |
 | GET | `/health` | Service status and application version |
 | GET | `/geocode?city=Islamabad` | Resolve a city to coordinates |
 | GET | `/weather?city=Islamabad&days=3` | Current weather and daily forecast |
@@ -95,7 +107,7 @@ Application errors use a predictable structure:
 }
 ```
 
-## Development
+## Development and tests
 
 ```bash
 pip install -r requirements-dev.txt
