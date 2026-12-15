@@ -1,4 +1,4 @@
-"""Smoke tests for application construction and health endpoint."""
+"""Smoke tests for application construction and dashboard delivery."""
 
 from fastapi.testclient import TestClient
 
@@ -29,3 +29,16 @@ def test_expected_api_routes_are_registered() -> None:
     assert "/geocode" in paths
     assert "/weather" in paths
     assert "/insights" in paths
+
+
+def test_dashboard_is_served_by_the_application() -> None:
+    """The dashboard page should be available without a separate frontend server."""
+    application = create_app(Settings())
+
+    with TestClient(application) as client:
+        response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert "Weather Insights" in response.text
+    assert "searchForm" in response.text
+    assert "Temperature trend" in response.text
