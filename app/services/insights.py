@@ -1,5 +1,6 @@
 """Pure computation service for weather and air quality insights."""
 
+import math
 from typing import Any
 
 import numpy as np
@@ -17,6 +18,39 @@ from app.schemas.insights import (
 
 _RAIN_LIKELY_THRESHOLD = 50.0
 _TREND_SLOPE_THRESHOLD = 0.3
+
+_AQI_CATEGORIES: tuple[tuple[float, AqiCategory], ...] = (
+    (50.0, "Good"),
+    (100.0, "Moderate"),
+    (150.0, "Unhealthy for Sensitive Groups"),
+    (200.0, "Unhealthy"),
+    (300.0, "Very Unhealthy"),
+)
+_CATEGORY_RANK: dict[AqiCategory, int] = {
+    "Good": 0,
+    "Moderate": 1,
+    "Unhealthy for Sensitive Groups": 2,
+    "Unhealthy": 3,
+    "Very Unhealthy": 4,
+    "Hazardous": 5,
+    "Unavailable": -1,
+}
+_PM25_BREAKPOINTS: tuple[tuple[float, AqiCategory], ...] = (
+    (9.0, "Good"),
+    (35.4, "Moderate"),
+    (55.4, "Unhealthy for Sensitive Groups"),
+    (125.4, "Unhealthy"),
+    (225.4, "Very Unhealthy"),
+    (500.4, "Hazardous"),
+)
+_PM10_BREAKPOINTS: tuple[tuple[float, AqiCategory], ...] = (
+    (54.0, "Good"),
+    (154.0, "Moderate"),
+    (254.0, "Unhealthy for Sensitive Groups"),
+    (354.0, "Unhealthy"),
+    (424.0, "Very Unhealthy"),
+    (604.0, "Hazardous"),
+)
 
 
 def compute_heat_index_c(temperature_c: float, humidity_percent: float) -> float:
@@ -50,13 +84,52 @@ def classify_comfort(heat_index_c: float) -> ComfortLevel:
     return "Comfortable"
 
 
-def classify_aqi(pm2_5: float, pm10: float) -> AqiCategory:
-    """Classify air quality into Good, Moderate, or Unhealthy from PM2.5 and PM10."""
-    if pm2_5 > 35.4 or pm10 > 154.0:
-        return "Unhealthy"
-    if pm2_5 > 12.0 or pm10 > 54.0:
-        return "Moderate"
-    return "Good"
+def _category_from_breakpoints(
+    value: float,
+    breakpoints: tuple[tuple[float, AqiCategory], ...],
+) -> AqiCategory:
+    """Return the category for a concentration using its pollutant breakpoints."""
+    for upper_bound, category in breakpoints:
+        if value <= upper_bound:
+            return category
+    return "Hazardous"
+
+
+def classify_aqi(
+    pm2_5: float | None,
+    pm10: float | None,
+    us_aqi: float | None = None,
+) -> AqiCategory:
+    """Classify air quality, preferring Open-Meteo's U.S. AQI when available.
+
+    Concentration-only fallback uses the EPA particulate-matter breakpoints. PM2.5
+    is truncated to one decimal place and PM10 to an integer before classification.
+    """
+    if us_aqi is not None:
+        for upper_bound, category in _AQI_CATEGORIES:
+            if us_aqi <= upper_bound:
+                return category
+        return "Hazardous"
+
+    categories: list[AqiCategory] = []
+    if pm2_5 is not None:
+        truncated_pm25 = math.trunc(pm2_5 * 10.0) / 10.0
+        categories.append(_category_from_breakpoints(truncated_pm25, _PM25_BREAKPOINTS))
+    if pm10 is not None:
+        truncated_pm10 = float(math.trunc(pm10))
+        categories.append(_category_from_breakpoints(truncated_pm10, _PM10_BREAKPOINTS))
+
+    if not categories:
+        return "Unavailable"
+    return max(categories, key=_CATEGORY_RANK.__getitem__)
+
+
+def _optional_measurement(value: Any) -> float | None:
+    """Convert an upstream measurement to a finite float without inventing a zero."""
+    if value is None:
+        return None
+    measurement = float(value)
+    return measurement if math.isfinite(measurement) else None
 
 
 def summarize_rain_24h(hourly_probabilities: list[float | int | None]) -> RainInsight:
@@ -143,12 +216,18 @@ def build_recommendation(
     elif not clauses:
         clauses.append("Conditions are comfortable for outdoor plans")
 
-    if air_quality.category == "Unhealthy":
-        clauses.append("air quality is unhealthy—minimize prolonged outdoor exertion")
-    elif air_quality.category == "Moderate":
-        clauses.append("air quality is moderate")
-    else:
-        clauses.append("air quality is good")
+    air_quality_guidance = {
+        "Good": "air quality is good",
+        "Moderate": "air quality is moderate",
+        "Unhealthy for Sensitive Groups": (
+            "air quality is unhealthy for sensitive groups—reduce prolonged outdoor exertion"
+        ),
+        "Unhealthy": "air quality is unhealthy—reduce prolonged outdoor exertion",
+        "Very Unhealthy": "air quality is very unhealthy—limit outdoor activity",
+        "Hazardous": "air quality is hazardous—avoid outdoor activity",
+        "Unavailable": "air quality data is unavailable",
+    }
+    clauses.append(air_quality_guidance[air_quality.category])
 
     if trend.direction == "rising":
         clauses.append("temperatures are trending warmer this week")
@@ -180,12 +259,14 @@ def compute_insights(
         comfort_level=classify_comfort(heat_index_c),
     )
 
-    pm2_5 = float(current_aq.get("pm2_5") or 0.0)
-    pm10 = float(current_aq.get("pm10") or 0.0)
+    pm2_5 = _optional_measurement(current_aq.get("pm2_5"))
+    pm10 = _optional_measurement(current_aq.get("pm10"))
+    us_aqi = _optional_measurement(current_aq.get("us_aqi"))
     air_quality = AirQualityInsight(
         pm2_5=pm2_5,
         pm10=pm10,
-        category=classify_aqi(pm2_5, pm10),
+        us_aqi=us_aqi,
+        category=classify_aqi(pm2_5, pm10, us_aqi),
     )
 
     rain = summarize_rain_24h(hourly_weather.get("precipitation_probability", []))

@@ -41,3 +41,35 @@ def test_dashboard_is_served_by_the_application() -> None:
     assert "Weather Insights" in response.text
     assert "searchForm" in response.text
     assert "Temperature trend" in response.text
+
+
+def test_fastapi_validation_uses_structured_error_response() -> None:
+    """Query validation errors should follow the documented error envelope."""
+    application = create_app(Settings())
+
+    with TestClient(application) as client:
+        response = client.get("/weather?city=Islamabad&days=10")
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "error": {
+            "code": "invalid_input",
+            "message": "Request validation failed.",
+        }
+    }
+
+
+def test_blank_city_uses_structured_semantic_error() -> None:
+    """Whitespace-only city names should be rejected after trimming."""
+    application = create_app(Settings())
+
+    with TestClient(application) as client:
+        response = client.get("/geocode?city=%20%20%20")
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "error": {
+            "code": "invalid_input",
+            "message": "City query parameter must not be blank.",
+        }
+    }

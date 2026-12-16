@@ -120,7 +120,7 @@ Tests mock Open-Meteo HTTP responses, so they can run without network access or 
 
 ## Data source and limitations
 
-Weather, geocoding, and air-quality data are provided by [Open-Meteo](https://open-meteo.com/). Upstream availability, data coverage, and response times are outside this service's control. The cache is in-memory and is not shared between multiple application workers.
+Weather, geocoding, and air-quality data are provided by [Open-Meteo](https://open-meteo.com/). The six U.S. AQI categories follow [AirNow's category definitions](https://www.airnow.gov/aqi/aqi-basics/); when the numeric U.S. AQI is unavailable, the service falls back to particulate-matter concentration breakpoints. Missing pollutant readings remain `null` and are reported as unavailable rather than being treated as zero. Upstream availability, data coverage, and response times are outside this service's control. The cache is in-memory and is not shared between multiple application workers.
 
 ## License
 
