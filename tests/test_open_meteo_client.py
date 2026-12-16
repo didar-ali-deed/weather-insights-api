@@ -3,7 +3,6 @@
 import httpx
 import pytest
 import respx
-
 from app.core.config import Settings
 from app.core.errors import CityNotFoundError, UpstreamServiceError
 from app.services.open_meteo_client import OpenMeteoClient

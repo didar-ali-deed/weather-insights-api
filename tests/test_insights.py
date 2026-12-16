@@ -1,7 +1,6 @@
 """Unit tests for deterministic weather insight calculations."""
 
 import pytest
-
 from app.services.insights import (
     classify_aqi,
     classify_comfort,
