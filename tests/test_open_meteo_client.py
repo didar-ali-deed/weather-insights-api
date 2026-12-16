@@ -77,9 +77,7 @@ async def test_non_object_json_payload_is_mapped_to_safe_upstream_error() -> Non
         open_meteo_geocoding_url="https://geo.test/search",
         http_max_retries=1,
     )
-    respx.get("https://geo.test/search").mock(
-        return_value=httpx.Response(200, json=[])
-    )
+    respx.get("https://geo.test/search").mock(return_value=httpx.Response(200, json=[]))
 
     async with httpx.AsyncClient() as http:
         with pytest.raises(UpstreamServiceError) as error:

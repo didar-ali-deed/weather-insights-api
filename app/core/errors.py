@@ -80,8 +80,7 @@ async def request_validation_exception_handler(
         extra={
             "path": request.url.path,
             "fields": [
-                ".".join(str(part) for part in error.get("loc", ()))
-                for error in exc.errors()
+                ".".join(str(part) for part in error.get("loc", ())) for error in exc.errors()
             ],
         },
     )
