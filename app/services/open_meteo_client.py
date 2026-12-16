@@ -58,13 +58,18 @@ class OpenMeteoClient:
                         )
                         raise _RetryableStatusError(response.status_code, url)
                     response.raise_for_status()
-                    return response.json()
+                    payload = response.json()
+                    if not isinstance(payload, dict):
+                        raise ValueError("Upstream response must be a JSON object.")
+                    return payload
         except (httpx.HTTPError, _RetryableStatusError, ValueError) as exc:
             logger.error(
                 "Upstream Open-Meteo request failed",
                 extra={"url": url, "error": str(exc)},
             )
-            raise UpstreamServiceError(f"Upstream service request failed: {exc}") from exc
+            raise UpstreamServiceError(
+                "Weather provider request failed. Please try again later."
+            ) from exc
 
         raise UpstreamServiceError("Upstream request terminated unexpectedly.")
 
@@ -76,8 +81,12 @@ class OpenMeteoClient:
             params={"name": city, "count": 1, "language": "en", "format": "json"},
         )
         results = data.get("results") or []
+        if not isinstance(results, list):
+            raise UpstreamServiceError("Geocoding provider returned an invalid response.")
         if not results:
             raise CityNotFoundError(city)
+        if not isinstance(results[0], dict):
+            raise UpstreamServiceError("Geocoding provider returned an invalid city record.")
         return results[0]
 
     async def get_forecast(

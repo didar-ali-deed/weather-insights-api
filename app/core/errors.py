@@ -1,6 +1,7 @@
 """Custom exceptions and FastAPI exception handlers."""
 
 from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 
@@ -69,6 +70,27 @@ async def weather_insights_exception_handler(
     )
 
 
+async def request_validation_exception_handler(
+    request: Request,
+    exc: RequestValidationError,
+) -> JSONResponse:
+    """Return the same structured error envelope for FastAPI validation failures."""
+    logger.warning(
+        "Request validation failed",
+        extra={
+            "path": request.url.path,
+            "fields": [
+                ".".join(str(part) for part in error.get("loc", ()))
+                for error in exc.errors()
+            ],
+        },
+    )
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content=_error_payload("invalid_input", "Request validation failed."),
+    )
+
+
 def rate_limit_exceeded_handler(
     request: Request,
     exc: RateLimitExceeded,
@@ -95,4 +117,8 @@ def rate_limit_exceeded_handler(
 def register_exception_handlers(app: FastAPI) -> None:
     """Attach global exception handlers to the FastAPI application."""
     app.add_exception_handler(WeatherInsightsError, weather_insights_exception_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(
+        RequestValidationError,
+        request_validation_exception_handler,
+    )
     app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)  # type: ignore[arg-type]

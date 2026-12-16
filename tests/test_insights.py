@@ -1,9 +1,12 @@
 """Unit tests for deterministic weather insight calculations."""
 
+import pytest
+
 from app.services.insights import (
     classify_aqi,
     classify_comfort,
     compute_heat_index_c,
+    compute_insights,
     compute_temperature_trend,
     summarize_rain_24h,
 )
@@ -24,10 +27,76 @@ def test_comfort_boundaries() -> None:
     assert classify_comfort(27.1) == "Hot"
 
 
-def test_aqi_uses_worst_particle_category() -> None:
-    assert classify_aqi(5.0, 20.0) == "Good"
-    assert classify_aqi(13.0, 20.0) == "Moderate"
-    assert classify_aqi(5.0, 160.0) == "Unhealthy"
+@pytest.mark.parametrize(
+    ("us_aqi", "expected"),
+    [
+        (0, "Good"),
+        (50, "Good"),
+        (51, "Moderate"),
+        (100, "Moderate"),
+        (101, "Unhealthy for Sensitive Groups"),
+        (150, "Unhealthy for Sensitive Groups"),
+        (151, "Unhealthy"),
+        (200, "Unhealthy"),
+        (201, "Very Unhealthy"),
+        (300, "Very Unhealthy"),
+        (301, "Hazardous"),
+    ],
+)
+def test_aqi_uses_us_aqi_category_boundaries(us_aqi: int, expected: str) -> None:
+    assert classify_aqi(2.0, 10.0, float(us_aqi)) == expected
+
+
+def test_aqi_fallback_uses_worst_available_particle_category() -> None:
+    assert classify_aqi(5.0, 160.0) == "Unhealthy for Sensitive Groups"
+    assert classify_aqi(60.0, 20.0) == "Unhealthy"
+
+
+def test_aqi_is_unavailable_when_all_readings_are_missing() -> None:
+    assert classify_aqi(None, None) == "Unavailable"
+
+
+def test_compute_insights_preserves_missing_air_quality_readings() -> None:
+    result = compute_insights(
+        geo={
+            "name": "Islamabad",
+            "country": "Pakistan",
+            "latitude": 33.69,
+            "longitude": 73.06,
+        },
+        forecast={
+            "current": {"temperature_2m": 28.0, "relative_humidity_2m": 60.0},
+            "hourly": {"precipitation_probability": [None] * 24},
+            "daily": {"temperature_2m_max": [], "temperature_2m_min": []},
+        },
+        air_quality_data={"current": {"pm2_5": None, "pm10": None, "us_aqi": None}},
+    )
+
+    assert result.air_quality.pm2_5 is None
+    assert result.air_quality.pm10 is None
+    assert result.air_quality.us_aqi is None
+    assert result.air_quality.category == "Unavailable"
+    assert "air quality data is unavailable" in result.recommendation
+
+
+def test_upstream_us_aqi_takes_precedence_over_particle_fallback() -> None:
+    result = compute_insights(
+        geo={
+            "name": "Islamabad",
+            "country": "Pakistan",
+            "latitude": 33.69,
+            "longitude": 73.06,
+        },
+        forecast={
+            "current": {"temperature_2m": 22.0, "relative_humidity_2m": 35.0},
+            "hourly": {"precipitation_probability": []},
+            "daily": {"temperature_2m_max": [], "temperature_2m_min": []},
+        },
+        air_quality_data={"current": {"pm2_5": 3.0, "pm10": 10.0, "us_aqi": 135}},
+    )
+
+    assert result.air_quality.category == "Unhealthy for Sensitive Groups"
+    assert result.air_quality.us_aqi == 135.0
 
 
 def test_rain_summary_handles_missing_data() -> None:
